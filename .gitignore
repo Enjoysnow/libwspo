@@ -1,22 +1,22 @@
-# Build outputs
+# ── Build outputs ────────────────────────────────────────────────────────────
 build/
 out/
 cmake-build-*/
+install/
 
-# IDE
-.vs/
-.vscode/settings.json
-.idea/
-*.swp
-*.swo
-*~
-
-# CMake
+# ── CMake ────────────────────────────────────────────────────────────────────
 CMakeUserPresets.json
 CMakeCache.txt
 CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+CPackConfig.cmake
+CPackSourceConfig.cmake
+_deps/
+compile_commands.json
+*.cmake.in~
 
-# Compiled objects
+# ── Compiled objects / libraries / executables ───────────────────────────────
 *.o
 *.obj
 *.a
@@ -27,14 +27,112 @@ CMakeFiles/
 *.dylib
 *.exe
 *.pdb
+*.ilk
+*.exp
+*.dSYM/
 
-# Package outputs
+# ── Package outputs ─────────────────────────────────────────────────────────
 *.tar.gz
 *.zip
 *.deb
 *.rpm
+*.dmg
+*.pkg
+*.msi
 
-# OS
-.DS_Store
+# ── OS — Windows ─────────────────────────────────────────────────────────────
 Thumbs.db
-desktop.ini
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ── OS — macOS ───────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# ── OS — Linux ───────────────────────────────────────────────────────────────
+*~
+.directory
+.Trash-*
+
+# ── IDE — Visual Studio ─────────────────────────────────────────────────────
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.vcxproj.user
+x64/
+x86/
+
+# ── IDE — Visual Studio Code ────────────────────────────────────────────────
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/c_cpp_properties.json
+!.vscode/CMakePresets.json
+
+# ── IDE — JetBrains (CLion, etc.) ────────────────────────────────────────────
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# ── IDE — Xcode ─────────────────────────────────────────────────────────────
+xcuserdata/
+*.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+*.xccheckout
+*.xcscmblueprint
+
+# ── IDE — Qt Creator ────────────────────────────────────────────────────────
+*.pro.user
+*.pro.user.*
+*.qbs.user
+*.qbs.user.*
+CMakeLists.txt.user
+
+# ── Editor — Vim / Neovim ───────────────────────────────────────────────────
+*.swp
+*.swo
+*.swn
+Session.vim
+.netrwhist
+tags
+
+# ── Editor — Emacs ──────────────────────────────────────────────────────────
+*~
+\#*\#
+.#*
+*.elc
+
+# ── Editor — Sublime Text ───────────────────────────────────────────────────
+*.sublime-project
+*.sublime-workspace
+
+# ── Tools — clangd / ccls / cquery ──────────────────────────────────────────
+.cache/
+.ccls-cache/
+.clangd/
+.cquery
+
+# ── Tools — Conan / vcpkg ───────────────────────────────────────────────────
+conanbuildinfo.*
+conaninfo.txt
+graph_info.json
+vcpkg_installed/
+
+# ── Code coverage / profiling ───────────────────────────────────────────────
+*.gcno
+*.gcda
+*.gcov
+*.profraw
+*.profdata
+coverage/
+lcov.info

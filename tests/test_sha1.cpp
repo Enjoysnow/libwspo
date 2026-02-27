@@ -6,7 +6,7 @@ using namespace libwspo;
 
 static std::array<std::byte, 20> hex_to_bytes(const char* hex) {
     std::array<std::byte, 20> out{};
-    for (int i = 0; i < 20; ++i) {
+    for (std::size_t i = 0; i < 20; ++i) {
         auto nibble = [](char c) -> std::uint8_t {
             if (c >= '0' && c <= '9') return static_cast<std::uint8_t>(c - '0');
             if (c >= 'a' && c <= 'f') return static_cast<std::uint8_t>(c - 'a' + 10);

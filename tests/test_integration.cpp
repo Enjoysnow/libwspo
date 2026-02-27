@@ -45,7 +45,7 @@
   using socket_t = int;
   constexpr socket_t invalid_socket = -1;
 
-  struct wsa_guard {};  // no-op on POSIX
+  struct wsa_guard { wsa_guard() = default; };  // no-op on POSIX, use [[maybe_unused]] at call sites
 
   inline int close_socket(socket_t s) { return close(s); }
   inline int sock_error() { return errno; }
@@ -103,7 +103,7 @@ static std::size_t recv_all(socket_t s, void* data, std::size_t len) {
 using namespace libwspo;
 
 TEST_CASE("full WebSocket handshake + text echo", "[integration]") {
-    wsa_guard wsa;
+    [[maybe_unused]] wsa_guard wsa;
 
     // Create server socket
     socket_guard server_sock(
@@ -273,7 +273,7 @@ TEST_CASE("full WebSocket handshake + text echo", "[integration]") {
 }
 
 TEST_CASE("close handshake over loopback", "[integration]") {
-    wsa_guard wsa;
+    [[maybe_unused]] wsa_guard wsa;
 
     socket_guard server_sock(
         socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));

@@ -1,17 +1,24 @@
-include(FetchContent)
+# Try system-installed Catch2 first, fallback to FetchContent
+find_package(Catch2 3 QUIET)
 
-# Ensure Catch2 is compiled with C++20 for std::byte / std::string_view support
-set(CMAKE_CXX_STANDARD 20 CACHE STRING "" FORCE)
-set(CMAKE_CXX_STANDARD_REQUIRED ON CACHE BOOL "" FORCE)
+if(NOT Catch2_FOUND)
+    message(STATUS "Catch2 not found via find_package, fetching with FetchContent...")
+    include(FetchContent)
 
-FetchContent_Declare(
-    Catch2
-    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-    GIT_TAG        v3.7.1
-)
-FetchContent_MakeAvailable(Catch2)
+    # Ensure Catch2 is compiled with C++20 for std::byte / std::string_view support
+    set(CMAKE_CXX_STANDARD 23 CACHE STRING "" FORCE)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON CACHE BOOL "" FORCE)
 
-list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
+    FetchContent_Declare(
+        Catch2
+        GIT_REPOSITORY https://gitcode.com/GitHub_Trending/ca/Catch2.git
+        GIT_TAG        v3.7.1
+    )
+    FetchContent_MakeAvailable(Catch2)
+
+    list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
+endif()
+
 include(Catch)
 
 # ── Core unit tests ──────────────────────────────────────────────────────────

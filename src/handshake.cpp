@@ -30,13 +30,6 @@ std::string_view trim(std::string_view s) noexcept {
     return s;
 }
 
-// Find the end of HTTP headers (\r\n\r\n) and return the position
-// after the terminator, or npos if not found.
-std::size_t find_headers_end(std::string_view data) noexcept {
-    auto pos = data.find("\r\n\r\n");
-    return (pos != std::string_view::npos) ? pos + 4 : std::string_view::npos;
-}
-
 // Find a header value by name (case-insensitive).
 // Returns empty string_view if not found.
 std::string_view find_header(std::string_view headers,

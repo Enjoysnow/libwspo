@@ -51,7 +51,10 @@ TEST_CASE("mask various lengths", "[masking]") {
     std::array<std::byte, 4> key{
         std::byte{0xAA}, std::byte{0xBB}, std::byte{0xCC}, std::byte{0xDD}};
 
-    for (std::size_t len : {1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 100}) {
+    for (auto len : {std::size_t{1}, std::size_t{2}, std::size_t{3}, std::size_t{4},
+                      std::size_t{5}, std::size_t{7}, std::size_t{8}, std::size_t{9},
+                      std::size_t{15}, std::size_t{16}, std::size_t{17},
+                      std::size_t{31}, std::size_t{32}, std::size_t{33}, std::size_t{100}}) {
         std::vector<std::byte> data(len, std::byte{0x42});
         auto original = data;
         apply_mask(data, key);

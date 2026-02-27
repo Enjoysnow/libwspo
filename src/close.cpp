@@ -3,6 +3,7 @@
 #include "libwspo/utf8.hpp"
 
 #include <cstring>
+#include <utility>      // std::unreachable
 
 namespace libwspo {
 
@@ -57,7 +58,7 @@ expected<std::size_t, errc> serialize_close_payload(
 
     // Write status code (big-endian)
     write_be16(std::span<std::byte, 2>{output.data(), 2},
-               static_cast<std::uint16_t>(code));
+               std::to_underlying(code));
 
     // Write reason
     if (!reason.empty())
@@ -81,7 +82,7 @@ expected<close_action, errc> close_state_machine::on_close_sent() noexcept {
     case close_state::closed:
         return unexpected(errc::close_already_sent);
     }
-    return unexpected(errc::close_already_sent);
+    std::unreachable();
 }
 
 expected<close_action, errc> close_state_machine::on_close_received() noexcept {
@@ -97,7 +98,7 @@ expected<close_action, errc> close_state_machine::on_close_received() noexcept {
     case close_state::closed:
         return unexpected(errc::close_already_received);
     }
-    return unexpected(errc::close_already_received);
+    std::unreachable();
 }
 
 } // namespace libwspo

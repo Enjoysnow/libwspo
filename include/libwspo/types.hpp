@@ -2,6 +2,7 @@
 #define LIBWSPO_TYPES_HPP
 
 #include <cstdint>
+#include <utility>      // std::to_underlying
 
 namespace libwspo {
 
@@ -56,7 +57,7 @@ inline constexpr std::uint8_t rsv_all  = rsv1 | rsv2 | rsv3;
 // ── Helper functions ───────────────────────────────────────────────────────
 
 [[nodiscard]] constexpr bool is_control(opcode op) noexcept {
-    return (static_cast<std::uint8_t>(op) & 0x08) != 0;
+    return (std::to_underlying(op) & 0x08) != 0;
 }
 
 [[nodiscard]] constexpr bool is_data(opcode op) noexcept {
@@ -64,12 +65,12 @@ inline constexpr std::uint8_t rsv_all  = rsv1 | rsv2 | rsv3;
 }
 
 [[nodiscard]] constexpr bool is_reserved_opcode(opcode op) noexcept {
-    auto v = static_cast<std::uint8_t>(op);
+    auto v = std::to_underlying(op);
     return (v >= 0x3 && v <= 0x7) || (v >= 0xB && v <= 0xF);
 }
 
 [[nodiscard]] constexpr bool is_valid_close_code(status_code code) noexcept {
-    auto v = static_cast<std::uint16_t>(code);
+    auto v = std::to_underlying(code);
     if (v < 1000) return false;
     if (v >= 1004 && v <= 1006) return false;
     // 1012-1014 are IANA-registered valid codes

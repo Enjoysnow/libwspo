@@ -1,6 +1,6 @@
 # libwspo
 
-**A library for WebSocket Protocol Only** — A lightweight, zero-overhead C++20 WebSocket protocol library.
+**A library for WebSocket Protocol Only** — A lightweight, zero-overhead C++23 WebSocket protocol library.
 
 ## Features
 
@@ -11,7 +11,7 @@
 - PMR allocator support for user-controlled memory allocation
 - permessage-deflate compression extension (RFC 7692)
 - Cross-platform: Windows, Linux, macOS
-- C++20 minimum, optional C++23 enhancements
+- C++23 (requires a C++23-capable compiler)
 
 ## Building
 

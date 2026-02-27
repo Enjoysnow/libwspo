@@ -1,14 +1,11 @@
 #include "libwspo/sha1.hpp"
 
+#include <bit>
 #include <cstring>
 
 namespace libwspo {
 
 namespace {
-
-constexpr std::uint32_t rotl32(std::uint32_t v, unsigned n) noexcept {
-    return (v << n) | (v >> (32 - n));
-}
 
 void sha1_transform(std::uint32_t state[5],
                     const std::uint8_t block[64]) noexcept
@@ -25,7 +22,7 @@ void sha1_transform(std::uint32_t state[5],
 
     // Extend to 80 words
     for (int i = 16; i < 80; ++i)
-        w[i] = rotl32(w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16], 1);
+        w[i] = std::rotl(w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16], 1);
 
     std::uint32_t a = state[0];
     std::uint32_t b = state[1];
@@ -49,10 +46,10 @@ void sha1_transform(std::uint32_t state[5],
             k = 0xCA62C1D6u;
         }
 
-        std::uint32_t t = rotl32(a, 5) + f + e + k + w[i];
+        std::uint32_t t = std::rotl(a, 5) + f + e + k + w[i];
         e = d;
         d = c;
-        c = rotl32(b, 30);
+        c = std::rotl(b, 30);
         b = a;
         a = t;
     }
@@ -139,7 +136,7 @@ sha1_final(sha1_context& ctx) noexcept
 
     // Produce digest (big-endian)
     std::array<std::byte, sha1_digest_size> digest;
-    for (int i = 0; i < 5; ++i) {
+    for (std::size_t i = 0; i < 5; ++i) {
         digest[i*4  ] = static_cast<std::byte>((ctx.state[i] >> 24) & 0xFF);
         digest[i*4+1] = static_cast<std::byte>((ctx.state[i] >> 16) & 0xFF);
         digest[i*4+2] = static_cast<std::byte>((ctx.state[i] >>  8) & 0xFF);

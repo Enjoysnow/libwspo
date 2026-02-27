@@ -51,7 +51,7 @@ TEST_CASE("frame_buffer with masking", "[buffer]") {
 
     // Payload should be XOR-masked
     auto* masked_payload = wire.data() + 6;
-    for (int i = 0; i < 4; ++i) {
+    for (std::size_t i = 0; i < 4; ++i) {
         std::byte original = static_cast<std::byte>("ABCD"[i]);
         std::byte expected = original ^ mask_key[i % 4];
         CHECK(masked_payload[i] == expected);

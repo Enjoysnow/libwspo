@@ -171,7 +171,7 @@ inline std::size_t serialize_frame_header(
 
     // Byte 0: FIN|RSV1|RSV2|RSV3 (from flags upper nibble) | opcode
     output[pos++] = static_cast<std::byte>(
-        (hdr.flags & 0xF0u) | (static_cast<std::uint8_t>(hdr.op) & 0x0Fu));
+        (hdr.flags & 0xF0u) | (std::to_underlying(hdr.op) & 0x0Fu));
 
     // Byte 1: MASK (from flags bit 3 → bit 7) | payload length
     std::uint8_t b1 = static_cast<std::uint8_t>((hdr.flags & 0x08u) << 4);

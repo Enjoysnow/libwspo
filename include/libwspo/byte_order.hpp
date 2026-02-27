@@ -12,37 +12,15 @@ namespace libwspo {
 // ── constexpr byte-swap helpers ────────────────────────────────────────────
 
 [[nodiscard]] constexpr std::uint16_t byte_swap(std::uint16_t v) noexcept {
-#if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202110L
     return std::byteswap(v);
-#else
-    return static_cast<std::uint16_t>((v >> 8) | (v << 8));
-#endif
 }
 
 [[nodiscard]] constexpr std::uint32_t byte_swap(std::uint32_t v) noexcept {
-#if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202110L
     return std::byteswap(v);
-#else
-    return ((v >> 24) & 0x000000FFu) |
-           ((v >>  8) & 0x0000FF00u) |
-           ((v <<  8) & 0x00FF0000u) |
-           ((v << 24) & 0xFF000000u);
-#endif
 }
 
 [[nodiscard]] constexpr std::uint64_t byte_swap(std::uint64_t v) noexcept {
-#if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202110L
     return std::byteswap(v);
-#else
-    return ((v >> 56) & 0x00000000000000FFull) |
-           ((v >> 40) & 0x000000000000FF00ull) |
-           ((v >> 24) & 0x0000000000FF0000ull) |
-           ((v >>  8) & 0x00000000FF000000ull) |
-           ((v <<  8) & 0x000000FF00000000ull) |
-           ((v << 24) & 0x0000FF0000000000ull) |
-           ((v << 40) & 0x00FF000000000000ull) |
-           ((v << 56) & 0xFF00000000000000ull);
-#endif
 }
 
 // ── host <-> network byte order ────────────────────────────────────────────
