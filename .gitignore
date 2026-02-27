@@ -1,0 +1,40 @@
+# Build outputs
+build/
+out/
+cmake-build-*/
+
+# IDE
+.vs/
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+
+# CMake
+CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+
+# Compiled objects
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.so
+*.so.*
+*.dylib
+*.exe
+*.pdb
+
+# Package outputs
+*.tar.gz
+*.zip
+*.deb
+*.rpm
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
