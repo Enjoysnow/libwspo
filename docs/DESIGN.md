@@ -39,6 +39,8 @@ libwspo 是一个纯 WebSocket 协议库，完整实现 RFC 6455，不绑定任�
 | 枚举均为 1 字节 | `opcode : uint8_t`、`errc : uint8_t` |
 | `parse_result` 平凡可拷贝 | `static_assert(std::is_trivially_copyable_v<parse_result>)` |
 
+热路径无虚调用，解析与序列化均为值类型与自由函数，便于内联与优化。
+
 ### 2.2 模块划分
 
 ```
@@ -75,6 +77,18 @@ src/
 
 ### 2.3 核心模块设计
 
+#### WebSocket 协议步骤与 API 对应
+
+| 阶段 | 说明 | 推荐 API |
+|------|------|----------|
+| 握手（客户端） | 发 Upgrade 请求、校验 101 响应 | `generate_key`, `build_client_request`, `validate_server_response` |
+| 握手（服务端） | 解析请求、回 101 | `parse_client_request`, `build_server_response`, `compute_accept_key` |
+| 帧解析 | 从字节流得到帧头与 payload 长度 | `parse_frame_header`, `frame_parser::feed` |
+| 掩码 | 客户端发帧掩码、服务端解掩码 | `apply_mask`, `generate_masking_key` |
+| 消息分片/重组 | 多帧组成一条消息 | `message_assembler::on_frame`, `message_splitter::next` |
+| 关闭握手 | 解析/构造 Close、状态机 | `parse_close_payload`, `serialize_close_payload`, `close_state_machine` |
+| Ping/Pong | 控制帧 | 应用层：收到 `opcode::ping` 发 `opcode::pong` |
+
 #### error.hpp — 错误处理
 
 - 使用 C++23 `<expected>` 标准库：`std::expected<T, errc>`
@@ -95,6 +109,7 @@ src/
 - `serialize_frame_header(frame_header, std::span<std::byte>)` → `expected<std::size_t, errc>`
 - `frame_parser`：增量流式解析状态机，按需喂入字节块
 - 使用 `std::to_underlying()` 替代 `static_cast` 进行枚举值提取
+- **使用与性能建议**：`frame_parser::feed()` 可对任意非空 `std::span` 调用；建议上层用不小于 2 字节的块喂入（例如每次 `read_some` 的 buffer），以减少极端情况下的 `need_more` 次数（无硬性要求）。应用层须在收到 `opcode::ping` 时发送 `opcode::pong`，payload 可与 Ping 帧相同（RFC 6455 §5.5.2）。
 
 #### masking.hpp — XOR 掩码
 
@@ -108,7 +123,7 @@ src/
 
 #### message.hpp — 消息组装与拆分
 
-- `message_assembler`：将多个分片帧重组为完整消息，含 UTF-8 增量验证
+- `message_assembler`：将多个分片帧重组为完整消息，含 UTF-8 增量验证；不缓冲 payload，仅做状态与 UTF-8 校验，payload 由调用方持有或转发，便于零拷贝/按块转发
 - `message_splitter`：将大消息按指定大小拆分为标准帧序列
 
 #### close.hpp — 关闭握手
@@ -133,7 +148,7 @@ src/
 #### buffer.hpp — PMR 帧缓冲区
 
 - `frame_buffer`：基于 `std::pmr::polymorphic_allocator<std::byte>` 的帧组装缓冲区
-- 支持自定义内存资源，适用于嵌入式/游戏等需要精细内存控制的场景
+- 支持自定义内存资源，适用于嵌入式/游戏等需要精细内存控制的场景；自定义 `memory_resource` 适用于 per-connection 等场景，可避免默认堆分配
 
 #### concepts.hpp — I/O 抽象
 
@@ -200,6 +215,7 @@ target_compile_features(libwspo PUBLIC cxx_std_23)
 |------|--------|------|
 | `LIBWSPO_BUILD_TESTS` | `PROJECT_IS_TOP_LEVEL` | 构建测试 |
 | `LIBWSPO_BUILD_EXAMPLES` | `PROJECT_IS_TOP_LEVEL` | 构建示例 |
+| `LIBWSPO_BUILD_FUZZING` | `OFF` | 构建 libFuzzer 目标（仅 Clang） |
 | `LIBWSPO_ENABLE_DEFLATE` | `ON` | 启用 permessage-deflate（依赖 zlib） |
 | `BUILD_SHARED_LIBS` | `OFF` | 静态库 / 动态库 |
 
@@ -255,11 +271,67 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+### 5.3 Fuzzing
+
+libwspo 提供 libFuzzer 入口，用于本地模糊测试（暂不纳入 CI）。需使用 **Clang** 编译器，并开启选项 `-DLIBWSPO_BUILD_FUZZING=ON`。构建时会生成多个 fuzz 可执行文件，与 AddressSanitizer 联用可检测内存错误。
+
+| Fuzz 目标 | 对应 API | 说明 |
+|-----------|----------|------|
+| `libwspo_fuzz_frame` | `parse_frame_header(span)` | 任意字节输入 |
+| `libwspo_fuzz_handshake` | `parse_client_request(string_view)` | 以 data 为 HTTP 请求字符串 |
+| `libwspo_fuzz_close` | `parse_close_payload(span)` | payload 最长 125 字节 |
+| `libwspo_fuzz_utf8` | `utf8_validator::validate` / `is_valid_utf8` | UTF-8 验证器 |
+
+推荐与 ASan 联用，本地运行示例：
+
+```bash
+cmake -S . -B build -DLIBWSPO_BUILD_FUZZING=ON -DCMAKE_CXX_COMPILER=clang++
+cmake --build build
+./build/tests/fuzz/libwspo_fuzz_frame -runs=100    # 短时试跑
+# 或指定 corpus：./build/tests/fuzz/libwspo_fuzz_frame /path/to/corpus
+```
+
+不通过 CTest 运行，由用户手动执行。暂不纳入 CI。
+
 ---
 
-## 六、示例程序
+## 六、与 I/O 库对接
 
-### 6.1 共享工具层
+libwspo 不依赖任何 I/O 库；与 ASIO、libuv、io_uring 等对接时，只需在“读到一段字节”的回调里调用 libwspo 的解析/序列化 API 即可。以下为 concepts 用法与异步风格的文档示例（不引入新依赖、不增加新可执行 target）。
+
+### 6.1 Concepts 用法示例
+
+任何满足 `libwspo::sync_read_stream` 的类型均可用于“读一帧”的通用逻辑：即提供 `read_some(std::span<std::byte>)` 且返回 `libwspo::expected<std::size_t, libwspo::errc>`。例如包装 POSIX `recv` 的流：
+
+```cpp
+struct socket_stream {
+    int fd;
+    libwspo::expected<std::size_t, libwspo::errc> read_some(std::span<std::byte> buf) noexcept {
+        auto n = recv(fd, buf.data(), buf.size(), 0);
+        if (n < 0) return libwspo::unexpected(libwspo::errc::handshake_failed);
+        return static_cast<std::size_t>(n);
+    }
+};
+```
+
+“读一帧”的模板函数可这样实现（伪代码）：先读至少 2 字节到 buffer，用 `parse_frame_header(span)` 得到 `bytes_consumed` 与 `header`；若返回 `errc::incomplete_data` 则再 `read_some` 补足 header 剩余部分后重试；得到完整 header 后按 `header.payload_length` 读 payload，若 `header.masked()` 则对 payload 调用 `apply_mask`。任何满足 `read_some(span) -> expected<size_t, errc>` 的 Stream 均可复用该模式，参见 [include/libwspo/concepts.hpp](include/libwspo/concepts.hpp) 中的 `sync_read_stream` 定义。
+
+### 6.2 异步风格示例
+
+在异步 I/O 回调中使用 libwspo 时，只需“拿到一块字节就喂给 parser”：
+
+1. 在回调中拿到本次读到的 `std::span<std::byte> buf`。
+2. 调用 `frame_parser::feed(buf)`，根据 `state()` 分支：
+   - `need_more` → 继续发起读，下次回调再 `feed`；
+   - `complete` → 用 `header()` 处理本帧（如根据 opcode 分发），然后 `parser.reset()`；
+   - `error` → 用 `last_error()` 处理错误并重置 parser。
+3. 不依赖具体事件循环库，只要“有数据就喂给 `frame_parser`”即可与任意异步 I/O 集成。
+
+---
+
+## 七、示例程序
+
+### 7.1 共享工具层
 
 `examples/socket_util.hpp` 提供跨平台 socket 封装：
 
@@ -270,19 +342,19 @@ ctest --test-dir build --output-on-failure
 - `ws_client_handshake()` / `ws_server_handshake()` — 握手一行搞定
 - `bind_listen()` / `tcp_connect()` — TCP 连接工具
 
-### 6.2 text_greeting
+### 7.2 text_greeting
 
 客户端与服务端互发文本祝福消息，演示完整的 WebSocket 生命周期：握手 → 文本帧 → Close 握手。
 
 支持三种运行模式：默认双线程单进程 / `server` / `client <port>`。
 
-### 6.3 binary_transfer
+### 7.3 binary_transfer
 
 使用 `message_splitter` 将大文件按 64 KB 分帧发送，接收端通过 `message_assembler` 重组，传输后自动校验完整性。
 
 ---
 
-## 七、项目结构
+## 八、项目结构
 
 ```
 libwspo/
@@ -300,12 +372,13 @@ libwspo/
 │   └── libwspo/                 15 个模块头文件
 ├── src/                         7 个编译单元
 ├── tests/                       12 个测试文件（108 个测试）
+│   └── fuzz/                    libFuzzer 入口（LIBWSPO_BUILD_FUZZING=ON 时构建）
 └── examples/                    2 个示例程序 + 1 个工具头文件
 ```
 
 ---
 
-## 八、关键技术决策
+## 九、关键技术决策
 
 | 决策 | 选择 | 理由 |
 |------|------|------|

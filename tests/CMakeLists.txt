@@ -1,3 +1,4 @@
+if(LIBWSPO_BUILD_TESTS)
 # Try system-installed Catch2 first, fallback to FetchContent
 find_package(Catch2 3 QUIET)
 
@@ -54,3 +55,13 @@ if(WIN32)
     target_link_libraries(libwspo_integration_tests PRIVATE ws2_32)
 endif()
 catch_discover_tests(libwspo_integration_tests)
+endif(LIBWSPO_BUILD_TESTS)
+
+# ── Fuzzing (libFuzzer, Clang only) ───────────────────────────────────────────
+if(LIBWSPO_BUILD_FUZZING)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        add_subdirectory(fuzz)
+    else()
+        message(STATUS "Fuzzing skipped: requires Clang")
+    endif()
+endif()

@@ -94,7 +94,7 @@ inline expected<parse_result, errc>
 parse_frame_header(std::span<const std::byte> input) noexcept
 {
     if (input.size() < 2)
-        return unexpected(errc::incomplete_data);
+        [[unlikely]] return unexpected(errc::incomplete_data);
 
     auto byte0 = std::to_integer<std::uint8_t>(input[0]);
     auto byte1 = std::to_integer<std::uint8_t>(input[1]);
@@ -102,7 +102,7 @@ parse_frame_header(std::span<const std::byte> input) noexcept
     // Decode opcode and validate
     auto op_val = static_cast<std::uint8_t>(byte0 & 0x0Fu);
     if ((op_val >= 0x3u && op_val <= 0x7u) || op_val >= 0xBu)
-        return unexpected(errc::reserved_opcode);
+        [[unlikely]] return unexpected(errc::reserved_opcode);
 
     auto op = static_cast<opcode>(op_val);
     bool is_ctrl = (op_val & 0x08u) != 0;
@@ -110,7 +110,7 @@ parse_frame_header(std::span<const std::byte> input) noexcept
     // FIN check for control frames
     bool fin_bit = (byte0 & 0x80u) != 0;
     if (is_ctrl && !fin_bit)
-        return unexpected(errc::fragmented_control);
+        [[unlikely]] return unexpected(errc::fragmented_control);
 
     // Build flags byte:  FIN|RSV1|RSV2|RSV3 from byte0,  MASK from byte1
     std::uint8_t flags = static_cast<std::uint8_t>(
@@ -122,34 +122,34 @@ parse_frame_header(std::span<const std::byte> input) noexcept
 
     if (payload_len == 126) {
         if (input.size() < 4)
-            return unexpected(errc::incomplete_data);
+            [[unlikely]] return unexpected(errc::incomplete_data);
         payload_len = read_be16(
             std::span<const std::byte, 2>{input.data() + 2, 2});
         hdr_size = 4;
     } else if (payload_len == 127) {
         if (input.size() < 10)
-            return unexpected(errc::incomplete_data);
+            [[unlikely]] return unexpected(errc::incomplete_data);
         payload_len = read_be64(
             std::span<const std::byte, 8>{input.data() + 2, 8});
         if (payload_len >> 63)
-            return unexpected(errc::payload_too_large);
+            [[unlikely]] return unexpected(errc::payload_too_large);
         hdr_size = 10;
     }
 
     if (is_ctrl && payload_len > max_control_payload)
-        return unexpected(errc::control_frame_too_large);
+        [[unlikely]] return unexpected(errc::control_frame_too_large);
 
     // Masking key
     std::array<std::byte, 4> mkey{};
     bool mask_bit = (byte1 & 0x80u) != 0;
     if (mask_bit) {
         if (input.size() < hdr_size + 4)
-            return unexpected(errc::incomplete_data);
+            [[unlikely]] return unexpected(errc::incomplete_data);
         std::memcpy(mkey.data(), input.data() + hdr_size, 4);
         hdr_size += 4;
     }
 
-    return parse_result{
+    [[likely]] return parse_result{
         hdr_size,
         frame_header{flags, op, mkey, payload_len}
     };
@@ -226,13 +226,19 @@ public:
     /// from |input|.  Check state() afterwards.
     inline feed_result feed(std::span<const std::byte> input) noexcept {
         if (state_ == state::complete || state_ == state::error)
-            return {0};
+            [[unlikely]] return {0};
 
         std::size_t consumed = 0;
 
-        // Phase 1: collect first 2 bytes
-        while (buf_pos_ < 2 && consumed < input.size())
-            buf_[buf_pos_++] = input[consumed++];
+        // Phase 1: collect first 2 bytes (fast path when buffer empty and enough input)
+        if (buf_pos_ == 0 && input.size() >= 2) {
+            std::memcpy(buf_, input.data(), 2);
+            buf_pos_ = 2;
+            consumed = 2;
+        } else {
+            while (buf_pos_ < 2 && consumed < input.size())
+                buf_[buf_pos_++] = input[consumed++];
+        }
 
         if (buf_pos_ < 2) {
             state_ = state::need_more;
@@ -243,7 +249,7 @@ public:
         if (needed_ == 0) {
             needed_ = compute_needed();
             if (state_ == state::error)
-                return {consumed};
+                [[unlikely]] return {consumed};
         }
 
         // Phase 2: collect remaining header bytes
@@ -257,10 +263,10 @@ public:
         if (buf_pos_ >= needed_) {
             auto r = parse_frame_header(
                 std::span<const std::byte>(buf_, buf_pos_));
-            if (r) {
+            if (r) [[likely]] {
                 header_ = r->header;
                 state_  = state::complete;
-            } else {
+            } else [[unlikely]] {
                 err_   = r.error();
                 state_ = state::error;
             }

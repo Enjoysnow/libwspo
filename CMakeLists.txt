@@ -10,7 +10,8 @@ project(libwspo
 # ── Options ──────────────────────────────────────────────────────────────────
 option(LIBWSPO_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
 option(LIBWSPO_BUILD_EXAMPLES "Build example programs" ${PROJECT_IS_TOP_LEVEL})
-option(LIBWSPO_ENABLE_DEFLATE "Enable permessage-deflate extension (requires zlib)" ON)
+option(LIBWSPO_BUILD_FUZZING "Build libFuzzer fuzz targets (Clang only)" OFF)
+option(LIBWSPO_ENABLE_DEFLATE "Enable permessage-deflate extension (requires zlib)" OFF)
 option(LIBWSPO_ENABLE_INSTALL   "Enable installation rules" ON)
 option(LIBWSPO_ENABLE_PACKAGE   "Enable CPack packaging" ON)
 option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
@@ -66,6 +67,7 @@ if(LIBWSPO_ENABLE_DEFLATE)
 endif()
 
 if(WIN32)
+    target_compile_options(libwspo PUBLIC /utf-8)
     target_compile_definitions(libwspo PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 endif()
 
@@ -124,9 +126,11 @@ if(LIBWSPO_ENABLE_PACKAGE)
     include(CPack)
 endif()
 
-# ── Tests ────────────────────────────────────────────────────────────────────
-if(LIBWSPO_BUILD_TESTS)
-    enable_testing()
+# ── Tests / Fuzzing ──────────────────────────────────────────────────────────
+if(LIBWSPO_BUILD_TESTS OR LIBWSPO_BUILD_FUZZING)
+    if(LIBWSPO_BUILD_TESTS)
+        enable_testing()
+    endif()
     add_subdirectory(tests)
 endif()
 

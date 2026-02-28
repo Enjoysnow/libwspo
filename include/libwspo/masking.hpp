@@ -22,9 +22,9 @@ namespace libwspo {
 // The implementation processes 8 bytes at a time for auto-vectorisation
 // friendliness, then falls back to 4-byte and single-byte passes.
 
-inline void apply_mask(std::span<std::byte>      data,
-                       std::array<std::byte, 4>  key,
-                       std::size_t               payload_offset = 0) noexcept
+inline void apply_mask(std::span<std::byte>            data,
+                       const std::array<std::byte, 4>& key,
+                       std::size_t                     payload_offset = 0) noexcept
 {
     if (data.empty()) return;
 
@@ -69,14 +69,16 @@ inline void apply_mask(std::span<std::byte>      data,
 
 // ── generate_masking_key ───────────────────────────────────────────────────
 //
-// Generates a random 4-byte masking key using std::random_device.
+// Generates a random 4-byte masking key using a thread-local PRNG (seeded once
+// per thread with std::random_device). RFC 6455 requires unpredictability to
+// avoid proxy/cache issues; a fast PRNG is sufficient (no cryptographic strength).
 
 inline std::array<std::byte, 4> generate_masking_key() {
-    std::random_device rd;
-    auto val = rd();
-    static_assert(sizeof(val) >= 4);
+    thread_local std::mt19937 prng(static_cast<std::mt19937::result_type>(
+        std::random_device{}()));
+    auto u = prng();
     std::array<std::byte, 4> key;
-    std::memcpy(key.data(), &val, 4);
+    std::memcpy(key.data(), &u, 4);
     return key;
 }
 

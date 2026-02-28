@@ -12,6 +12,7 @@
 - permessage-deflate compression extension (RFC 7692)
 - Cross-platform: Windows, Linux, macOS
 - C++23 (requires a C++23-capable compiler)
+- Ping/Pong is handled by the application layer (respond to `opcode::ping` with `opcode::pong`)
 
 ## Building
 
