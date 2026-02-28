@@ -6,7 +6,9 @@
 
 ## 一、项目概述
 
-libwspo 是一个纯 WebSocket 协议库，完整实现 RFC 6455，不绑定任何传输层或 I/O 框架。用户可根据需要接入 POSIX socket、ASIO、io_uring 等任意 I/O 模型。
+libwspo 是一个**纯 WebSocket 协议库**，完整实现 RFC 6455，不绑定任何传输层或 I/O 框架。用户可根据需要接入 POSIX socket、ASIO、io_uring 等任意 I/O 模型。
+
+采用“只做协议、不带传输”的定位，源于一类典型需求：项目需要同时接入多种协议（如原始 TCP/UDP、WebSocket、HTTP、FIX 等），若每个协议都选用自带 TCP/TLS 与事件循环的第三方库，会引入多套 I/O 与依赖，扩展和维护成本高。更合理的方式是**只实现一次**传输层与事件循环，各协议仅做协议层封装。libwspo 面向的正是这类“统一 I/O + 多协议”的场景，也适用于“任意 C++23 项目想自己接 WebSocket”的轻量使用。对没有自带 TCP/TLS 或事件循环的用户，通过**文档与 examples 中的参考实现**（如 socket_util、text_greeting）提供支持，不增加额外胶水 target 或 I/O 库依赖，以控制复杂度。核心 API 目前仍处演进阶段，后续会考虑冻结，暂不承诺 ABI 稳定。
 
 | 属性 | 值 |
 |------|-----|
@@ -39,7 +41,7 @@ libwspo 是一个纯 WebSocket 协议库，完整实现 RFC 6455，不绑定任�
 | 枚举均为 1 字节 | `opcode : uint8_t`、`errc : uint8_t` |
 | `parse_result` 平凡可拷贝 | `static_assert(std::is_trivially_copyable_v<parse_result>)` |
 
-热路径无虚调用，解析与序列化均为值类型与自由函数，便于内联与优化。
+热路径无虚调用，解析与序列化均为值类型与自由函数，便于内联与优化。在保持实现简洁的前提下，对热路径做了若干可落地的优化：`apply_mask` 的 key 按 const 引用传递；`frame_parser::feed` 在首 2 字节一次到位时走 memcpy 快速路径；`generate_masking_key` 使用线程局部 PRNG；解析与状态机分支使用 `[[likely]]` / `[[unlikely]]`。不引入手写 SIMD 或额外依赖，与零开销、可嵌入的定位一致。
 
 ### 2.2 模块划分
 
@@ -119,7 +121,7 @@ src/
 2. **4 字节块**（`uint32_t`）— 处理余下的 4–7 字节
 3. **逐字节** — 处理尾部 1–3 字节
 
-密钥生成使用 `std::random_device`。
+密钥生成使用线程局部 PRNG（首次使用时以 `std::random_device` 播种），满足 RFC 对掩码不可预测性的要求且避免重复打开随机设备。
 
 #### message.hpp — 消息组装与拆分
 
@@ -291,13 +293,47 @@ cmake --build build
 # 或指定 corpus：./build/tests/fuzz/libwspo_fuzz_frame /path/to/corpus
 ```
 
-不通过 CTest 运行，由用户手动执行。暂不纳入 CI。
+不通过 CTest 运行，由用户手动执行，暂不纳入自动化 CI。
+
+单元测试在覆盖各模块主路径与错误码的基础上，对部分边界与 errc 做了补充（如 frame 的 payload_too_large，handshake 的 invalid_key、invalid_http_response、missing_header，close 状态机的 close_already_sent / close_already_received），以便关键分支均有对应用例。
+
+### 5.4 符合性测试与互操作（可选，非强制）
+
+除“用本库测本库”的单元与回环测试外，需要与业界实现或标准行为对照。符合性相关内容统一放在 **examples** 下，不纳入默认构建或 CTest，避免强制依赖 Docker 或浏览器环境。
+
+**Autobahn Testsuite**：业界常用的 WebSocket 协议符合性测试套件（RFC 6455，500+ 用例）。使用方式：
+
+1. 构建并启动基于 libwspo 的 echo 服务：`examples/autobahn_echo_server`（默认端口 9001）。
+2. 使用 Docker 运行 Autobahn 的 fuzzingclient，指向该服务，生成 HTML 报告。
+
+示例（需先启动 `autobahn_echo_server`）：
+
+```bash
+# 终端 1：启动 echo 服务
+./build/examples/autobahn_echo_server 9001
+
+# 终端 2：运行 Autobahn（需 Docker，配置文件需指向 ws://127.0.0.1:9001）
+docker run -it --rm --network host \
+  -v "${PWD}/examples/autobahn:/config" \
+  -v "${PWD}/reports:/reports" \
+  crossbario/autobahn-testsuite \
+  wstest -m fuzzingclient -s /config/fuzzingclient.json
+```
+
+报告生成在挂载的 `reports/` 目录下。仓库已在 `examples/autobahn/fuzzingclient.json` 提供示例配置，目标 URL 为 `ws://127.0.0.1:9001`。
+
+**浏览器互操作**：用浏览器内置 WebSocket 作为“标准实现”参照。提供静态页 `examples/browser/index.html`，页面连接 `ws://127.0.0.1:9001`（可改），发送一条消息并校验回显。使用方式：
+
+1. 启动 echo 服务（同上）或 `text_greeting server`（需指定端口 9001 或与页面中 URL 一致）。
+2. 用浏览器打开 `examples/browser/index.html`（file:// 或通过任意 HTTP 服务提供），点击“Run test”，查看控制台或页面上的 pass/fail。
+
+以上均不纳入 CI，由需要时手动执行。
 
 ---
 
 ## 六、与 I/O 库对接
 
-libwspo 不依赖任何 I/O 库；与 ASIO、libuv、io_uring 等对接时，只需在“读到一段字节”的回调里调用 libwspo 的解析/序列化 API 即可。以下为 concepts 用法与异步风格的文档示例（不引入新依赖、不增加新可执行 target）。
+libwspo 不依赖任何 I/O 库；与 ASIO、libuv、io_uring 等对接时，只需在“读到一段字节”的回调里调用 libwspo 的解析/序列化 API 即可。对“无自带 I/O”的用户，采用**文档 + 现有示例**的支持方式：本节提供 concepts 用法与异步风格示例，examples 下的 socket_util、text_greeting 等作为参考实现，不新增可选胶水 target（如 libwspo_examples_asio）、不引入 ASIO 等依赖，以保持项目简洁。
 
 ### 6.1 Concepts 用法示例
 
@@ -331,6 +367,8 @@ struct socket_stream {
 
 ## 七、示例程序
 
+示例既用于快速上手，也用于可选的符合性/互操作验证（Autobahn、浏览器）；均随 `LIBWSPO_BUILD_EXAMPLES=ON` 构建，无强制外部依赖。
+
 ### 7.1 共享工具层
 
 `examples/socket_util.hpp` 提供跨平台 socket 封装：
@@ -351,6 +389,14 @@ struct socket_stream {
 ### 7.3 binary_transfer
 
 使用 `message_splitter` 将大文件按 64 KB 分帧发送，接收端通过 `message_assembler` 重组，传输后自动校验完整性。
+
+### 7.4 autobahn_echo_server
+
+长驻 WebSocket echo 服务，用于 Autobahn Testsuite（fuzzingclient）或浏览器互操作测试。握手后对收到的 text/binary/continuation 帧回显，对 ping 回 pong，对 close 回 close 后断开。默认端口 9001。非强制构建，随 `LIBWSPO_BUILD_EXAMPLES=ON` 一起构建。
+
+### 7.5 浏览器互操作页
+
+`examples/browser/index.html`：静态页面，连接可配置的 WebSocket URL，发送测试消息并校验回显，用于验证与浏览器内置 WebSocket 的互通。需先启动本库的 echo 服务（如 autobahn_echo_server 或 text_greeting server）。
 
 ---
 
@@ -373,7 +419,10 @@ libwspo/
 ├── src/                         7 个编译单元
 ├── tests/                       12 个测试文件（108 个测试）
 │   └── fuzz/                    libFuzzer 入口（LIBWSPO_BUILD_FUZZING=ON 时构建）
-└── examples/                    2 个示例程序 + 1 个工具头文件
+└── examples/                    示例程序 + 工具头文件
+    ├── socket_util.hpp          跨平台 socket 与 WebSocket 帧收发
+    ├── text_greeting.cpp        binary_transfer.cpp  autobahn_echo_server.cpp
+    └── browser/index.html       浏览器互操作测试页（可选）
 ```
 
 ---
@@ -384,7 +433,7 @@ libwspo/
 |------|------|------|
 | C++ 标准 | C++23 | `std::expected`、`std::byteswap`、`std::to_underlying`、`std::unreachable` |
 | 错误处理 | `std::expected<T, errc>` | C++23 标准，无需自写 polyfill |
-| I/O 分离 | 纯协议库 | "自带传输层"设计，最大灵活性 |
+| I/O 分离 | 纯协议库 | 统一 I/O + 多协议时只做协议层，最大灵活性 |
 | 帧头结构 | 16 字节定长 | 与 C 结构体零开销等价 |
 | 热路径 | `inline` / 头文件内 | 消除函数调用开销 |
 | 掩码算法 | 8-byte bulk XOR | 对自动向量化友好 |
@@ -392,4 +441,6 @@ libwspo/
 | SHA-1 | 自实现 FIPS 180-4 | 避免 OpenSSL 依赖 |
 | PMR | `frame_buffer` + `deflate_extension` | 嵌入式/游戏场景需要自定义分配器 |
 | 测试框架 | Catch2 v3 | BDD 风格、CTest 集成、find_package 优先 |
-| deflate | 条件编译 `LIBWSPO_HAS_DEFLATE` | zlib 为非必须依赖 |
+| deflate | 条件编译 `LIBWSPO_HAS_DEFLATE` | zlib 为非必须依赖；当前集成方式保持即可 |
+| 无 I/O 用户支持 | 文档 + 现有示例 | 不增加胶水 target 与 ASIO 等依赖，控制复杂度 |
+| 符合性测试 | 放 examples、可选 | 不强制 Docker/浏览器，与单测/CTest 分离 |

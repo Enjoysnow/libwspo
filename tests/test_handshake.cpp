@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <libwspo/handshake.hpp>
+#include <libwspo/base64.hpp>
 #include <array>
 #include <cstring>
 
@@ -73,6 +74,20 @@ TEST_CASE("invalid request: wrong version", "[handshake]") {
     CHECK(r.error() == errc::version_mismatch);
 }
 
+TEST_CASE("invalid request: invalid key", "[handshake]") {
+    // Key must be exactly 24 characters (base64 of 16 bytes)
+    auto r = parse_client_request(
+        "GET / HTTP/1.1\r\n"
+        "Host: example.com\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        "Sec-WebSocket-Key: short\r\n"
+        "Sec-WebSocket-Version: 13\r\n"
+        "\r\n");
+    CHECK(!r.has_value());
+    CHECK(r.error() == errc::invalid_key);
+}
+
 TEST_CASE("validate response: wrong accept key", "[handshake]") {
     auto key = generate_key();
     // Build a response with a different key
@@ -86,6 +101,38 @@ TEST_CASE("validate response: wrong accept key", "[handshake]") {
     auto r = validate_server_response(response, key);
     CHECK(!r.has_value());
     CHECK(r.error() == errc::invalid_accept);
+}
+
+TEST_CASE("validate response: non-101 response", "[handshake]") {
+    auto key = generate_key();
+    auto response =
+        "HTTP/1.1 200 OK\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        "Sec-WebSocket-Accept: x\r\n"
+        "\r\n";
+    auto r = validate_server_response(response, key);
+    CHECK(!r.has_value());
+    CHECK(r.error() == errc::invalid_http_response);
+}
+
+TEST_CASE("validate response: missing Upgrade in Connection", "[handshake]") {
+    auto key = generate_key();
+    char key_b64[24];
+    auto enc = base64_encode(key, std::span(key_b64, 24));
+    REQUIRE(enc.has_value());
+    CHECK(*enc == 24);
+    auto accept = compute_accept_key(std::string_view(key_b64, 24));
+    std::string response =
+        "HTTP/1.1 101 Switching Protocols\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: keep-alive\r\n"
+        "Sec-WebSocket-Accept: ";
+    response.append(accept.data(), 28);
+    response.append("\r\n\r\n");
+    auto r = validate_server_response(response, key);
+    CHECK(!r.has_value());
+    CHECK(r.error() == errc::missing_header);
 }
 
 TEST_CASE("for_each_token", "[handshake]") {

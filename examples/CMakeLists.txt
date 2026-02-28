@@ -21,3 +21,15 @@ set_target_properties(binary_transfer PROPERTIES
 if(WIN32)
     target_link_libraries(binary_transfer PRIVATE ws2_32)
 endif()
+
+# Echo server for Autobahn Testsuite (fuzzingclient) or browser interop
+add_executable(autobahn_echo_server autobahn_echo_server.cpp)
+target_link_libraries(autobahn_echo_server PRIVATE libwspo::libwspo)
+target_include_directories(autobahn_echo_server PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+set_target_properties(autobahn_echo_server PROPERTIES
+    CXX_STANDARD 23
+    CXX_STANDARD_REQUIRED ON
+)
+if(WIN32)
+    target_link_libraries(autobahn_echo_server PRIVATE ws2_32)
+endif()

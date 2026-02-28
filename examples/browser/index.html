@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>libwspo browser interop</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 1rem; }
+    input[type="text"] { width: 20rem; }
+    #log { white-space: pre-wrap; background: #f0f0f0; padding: 0.5rem; margin-top: 0.5rem; }
+    .pass { color: green; }
+    .fail { color: red; }
+  </style>
+</head>
+<body>
+  <h1>libwspo browser interop</h1>
+  <p>Connect to a libwspo WebSocket echo server (e.g. <code>autobahn_echo_server</code> or <code>text_greeting server</code>).</p>
+  <label>URL: <input type="text" id="url" value="ws://127.0.0.1:9001"></label>
+  <button id="run">Run test</button>
+  <div id="log"></div>
+
+  <script>
+    const urlInput = document.getElementById('url');
+    const runBtn = document.getElementById('run');
+    const logEl = document.getElementById('log');
+
+    function log(msg, cls = '') {
+      const line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = msg;
+      logEl.appendChild(line);
+    }
+
+    runBtn.addEventListener('click', () => {
+      logEl.innerHTML = '';
+      const url = urlInput.value.trim();
+      if (!url) { log('Enter a WebSocket URL', 'fail'); return; }
+
+      log('Connecting to ' + url + '...');
+      const ws = new WebSocket(url);
+
+      ws.onopen = () => {
+        log('Connected. Sending test message.');
+        ws.send('hello from browser');
+      };
+
+      ws.onmessage = (ev) => {
+        if (ev.data === 'hello from browser') {
+          log('Received echo: OK', 'pass');
+          log('Closing...');
+          ws.close(1000, 'done');
+        } else {
+          log('Unexpected message: ' + ev.data, 'fail');
+          ws.close();
+        }
+      };
+
+      ws.onerror = () => {
+        log('WebSocket error (is the server running?)', 'fail');
+      };
+
+      ws.onclose = (ev) => {
+        if (ev.code === 1000 && ev.reason === 'done') {
+          log('Interop test PASSED.', 'pass');
+        } else if (ev.code !== 1000) {
+          log('Closed: ' + ev.code + ' ' + (ev.reason || ''), ev.wasClean ? '' : 'fail');
+        }
+      };
+    });
+  </script>
+</body>
+</html>

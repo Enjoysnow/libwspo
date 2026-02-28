@@ -125,6 +125,15 @@ TEST_CASE("error: incomplete data", "[frame]") {
     CHECK(r.error() == errc::incomplete_data);
 }
 
+TEST_CASE("error: payload too large (64-bit length high bit set)", "[frame]") {
+    // len=127 with high bit set in extended payload length -> errc::payload_too_large
+    auto buf = make_raw(0x82, 0x7F,
+        {0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
+    auto r = parse_frame_header(buf);
+    REQUIRE(!r.has_value());
+    CHECK(r.error() == errc::payload_too_large);
+}
+
 TEST_CASE("serialize-parse roundtrip", "[frame]") {
     auto hdr = make_frame_header(opcode::binary, 300, true, false);
     std::array<std::byte, 14> wire{};

@@ -125,6 +125,16 @@ TEST_CASE("close state machine: double close sent", "[close]") {
     (void)csm.on_close_sent();
     auto a = csm.on_close_sent();
     CHECK(!a.has_value());
+    CHECK(a.error() == errc::close_already_sent);
+}
+
+TEST_CASE("close state machine: double close received", "[close]") {
+    close_state_machine csm;
+
+    (void)csm.on_close_received();
+    auto a = csm.on_close_received();
+    CHECK(!a.has_value());
+    CHECK(a.error() == errc::close_already_received);
 }
 
 TEST_CASE("close state machine reset", "[close]") {
